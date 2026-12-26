@@ -26,8 +26,7 @@ jobs:
       - name: Check out the repository
         run: |
           gh auth setup-git
-          git init --quiet
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git clone --quiet --depth 1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" .
           git fetch --quiet --depth 1 origin "$GITHUB_SHA"
           git checkout --quiet FETCH_HEAD
       - name: Install gh-actions-lock with mise
@@ -41,11 +40,12 @@ jobs:
           echo "$bin" >>"$GITHUB_PATH"
           "$bin/mise" trust
           "$bin/mise" install gh-actions-lock
-      - run: mise exec -- gh-actions-lock --verify
+      - id: verify
+        run: mise exec -- gh-actions-lock --verify
 
       # A Claude cloud session cannot run `make actions-lock`, because it cannot
       # read other repositories through the API. It can apply this patch instead.
-      - if: failure()
+      - if: failure() && steps.verify.outcome == 'failure'
         name: Show the patch that updates actions.lock
         run: |
           mise exec -- gh-actions-lock --no-interactive
