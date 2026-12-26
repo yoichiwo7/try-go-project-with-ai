@@ -38,7 +38,6 @@ jobs:
           gh attestation verify "$bin/mise" --repo jdx/mise
           chmod +x "$bin/mise"
           echo "$bin" >>"$GITHUB_PATH"
-          "$bin/mise" trust
           "$bin/mise" install gh-actions-lock
       - id: verify
         run: mise exec -- gh-actions-lock --verify
