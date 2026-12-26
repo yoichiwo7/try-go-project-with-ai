@@ -1,5 +1,4 @@
-// Package mysqltest gives tests a migrated, empty database on a real MySQL server.
-package mysqltest
+package integration
 
 import (
 	"context"
@@ -12,13 +11,13 @@ import (
 	"github.com/yoichiwo7/try-go-project-with-ai/backend/internal/mysql"
 )
 
-// Open creates a database that exists only for this test. The test fails when
+// openDatabase creates a database that exists only for this test. The test fails when
 // TEST_DATABASE_DSN is not set, so a missing server never looks like a pass.
-func Open(t *testing.T) *sql.DB {
+func openDatabase(t *testing.T) *sql.DB {
 	t.Helper()
 	serverDSN := os.Getenv("TEST_DATABASE_DSN")
 	if serverDSN == "" {
-		t.Fatal("TEST_DATABASE_DSN is not set: run the tests with `make test-backend`")
+		t.Fatal("TEST_DATABASE_DSN is not set: run the tests with `make test-backend-integration`")
 	}
 	server, err := mysql.Open(t.Context(), serverDSN)
 	if err != nil {

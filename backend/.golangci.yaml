@@ -31,6 +31,18 @@ linters:
           allow:
             - $gostd
             - github.com/yoichiwo7/try-go-project-with-ai/backend/internal/audit
+        # A unit test does no I/O. See the write-tests skill.
+        unit-tests:
+          files: ["$test", "!**/backend/integration/*.go"]
+          deny:
+            - pkg: database/sql
+              desc: A unit test has no database. Use backend/integration.
+            - pkg: github.com/yoichiwo7/try-go-project-with-ai/backend/internal/mysql
+              desc: A unit test has no database. Use backend/integration.
+            - pkg: net/http
+              desc: A unit test has no network. Use backend/integration.
+            - pkg: os
+              desc: A unit test has no files or environment. Use backend/integration.
     errcheck:
       exclude-functions:
         - fmt.Fprintf

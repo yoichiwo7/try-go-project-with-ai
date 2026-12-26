@@ -26,7 +26,8 @@ jobs:
           tools: go golangci-lint
           go-cache: backend
       - run: make lint-backend
-      - run: make test-backend
+      - run: make test-backend-unit
+      - run: make test-backend-integration
       - run: make build-backend
       - if: github.ref == 'refs/heads/main'
         uses: actions/cache/save@v6.1.0

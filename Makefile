@@ -8,11 +8,12 @@ LOCK_PLATFORMS := linux-x64,linux-arm64,macos-arm64
 .DEFAULT_GOAL := help
 .PHONY: help setup generate check \
 	lint lint-proto lint-backend lint-frontend lint-repo fix \
-	test test-backend test-frontend build build-backend build-frontend \
+	test test-backend test-backend-unit test-backend-integration test-frontend \
+	build build-backend build-frontend \
 	dev-up dev-down dev-reset dev-logs audit-log mask smoke-test tools-lock actions-lock
 
 help: ## Show this help
-	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "%-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "%-25s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 setup: ## Install the pinned tools and all dependencies
 	mise install
@@ -49,10 +50,15 @@ fix: ## Format the code and apply automatic lint fixes
 
 test: test-backend test-frontend ## Run every test
 
+test-backend: test-backend-unit test-backend-integration ## Run every backend test
+
+test-backend-unit: ## Run the backend unit tests, which need no Docker
+	cd backend && $(X) go test -race ./cmd/... ./internal/...
+
 # Go cannot see that the database changed, so -count=1 turns off its test cache.
-test-backend: ## Run the backend tests against MySQL in Docker
+test-backend-integration: ## Run the backend integration tests against MySQL in Docker
 	$(COMPOSE) up --detach --wait mysql
-	cd backend && TEST_DATABASE_DSN='$(TEST_DATABASE_DSN)' $(X) go test -race -count=1 ./...
+	cd backend && TEST_DATABASE_DSN='$(TEST_DATABASE_DSN)' $(X) go test -race -count=1 ./integration/...
 
 test-frontend:
 	cd frontend && $(X) bun run test

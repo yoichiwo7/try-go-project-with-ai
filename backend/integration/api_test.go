@@ -1,4 +1,6 @@
-package rpc_test
+// Package integration has every backend test that needs MySQL, a server, or files.
+// See docs/adr/0009-pure-unit-tests.md.
+package integration
 
 import (
 	"bytes"
@@ -35,7 +37,6 @@ import (
 	"github.com/yoichiwo7/try-go-project-with-ai/backend/internal/auth"
 	"github.com/yoichiwo7/try-go-project-with-ai/backend/internal/employee"
 	"github.com/yoichiwo7/try-go-project-with-ai/backend/internal/mysql"
-	"github.com/yoichiwo7/try-go-project-with-ai/backend/internal/mysql/mysqltest"
 	"github.com/yoichiwo7/try-go-project-with-ai/backend/internal/rpc"
 )
 
@@ -68,7 +69,7 @@ func newTestSystem(t *testing.T) *testSystem {
 	t.Cleanup(idpServer.Close)
 	idp.SetIssuer(idpServer.URL)
 
-	store, err := mysql.NewEmployeeStore(mysqltest.Open(t))
+	store, err := mysql.NewEmployeeStore(openDatabase(t))
 	if err != nil {
 		t.Fatal(err)
 	}
