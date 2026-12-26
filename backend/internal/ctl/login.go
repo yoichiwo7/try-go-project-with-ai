@@ -7,10 +7,10 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
-	"net/http"
 	"os"
 	"path/filepath"
 
+	"connectrpc.com/connect/v2"
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 )
@@ -60,32 +60,32 @@ func (s *session) login(ctx context.Context, out io.Writer) error {
 	return nil
 }
 
-// httpClient adds the saved access token to each request and refreshes it first
-// when it has expired.
-func (s *session) httpClient(ctx context.Context) (*http.Client, error) {
+// savedToken is an oauth2.TokenSource that reads the token of the last login, and
+// refreshes and saves it when it has expired. Connect shows an error that has a
+// code as it is, and would call any other one "unavailable".
+type savedToken struct {
+	ctx     context.Context // TokenSource.Token has no context parameter
+	session *session
+}
+
+func (t savedToken) Token() (*oauth2.Token, error) {
 	saved, err := loadToken()
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, errors.New("not logged in: run `employeectl login`")
+		return nil, connect.NewError(connect.CodeUnauthenticated, "not logged in: run `employeectl login`")
 	}
+	if err != nil || saved.Valid() {
+		return saved, err
+	}
+	cfg, err := t.session.oauthConfig(t.ctx)
 	if err != nil {
 		return nil, err
 	}
-	if saved.Valid() {
-		return oauth2.NewClient(ctx, oauth2.StaticTokenSource(saved)), nil
-	}
-	cfg, err := s.oauthConfig(ctx)
+	fresh, err := cfg.TokenSource(t.ctx, saved).Token()
 	if err != nil {
-		return nil, err
-	}
-	fresh, err := cfg.TokenSource(ctx, saved).Token()
-	if err != nil {
-		return nil, fmt.Errorf("refresh token, run `employeectl login` again: %w", err)
+		return nil, connect.Errorf(connect.CodeUnauthenticated, "refresh token, run `employeectl login` again: %s", err)
 	}
 	// The identity provider rotates refresh tokens, so the old one is now useless.
-	if err := saveToken(fresh); err != nil {
-		return nil, err
-	}
-	return oauth2.NewClient(ctx, oauth2.StaticTokenSource(fresh)), nil
+	return fresh, saveToken(fresh)
 }
 
 func tokenPath() (string, error) {

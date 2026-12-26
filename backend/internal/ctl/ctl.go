@@ -13,6 +13,7 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/spf13/cobra"
+	"golang.org/x/oauth2"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
@@ -52,12 +53,8 @@ func newHRCommand(s *session) *cobra.Command {
 	var url string
 	hr := &cobra.Command{Use: "hr", Short: "Call the HR API"}
 	hr.PersistentFlags().StringVar(&url, "url", fromEnv("HR_API_URL", "http://localhost:8080"), "HR API URL")
-	client := func(ctx context.Context) (hrv1connect.EmployeeServiceClient, error) {
-		c, err := s.connect(ctx, url)
-		if err != nil {
-			return nil, err
-		}
-		return hrv1connect.NewEmployeeServiceClient(c), nil
+	client := func(ctx context.Context) hrv1connect.EmployeeServiceClient {
+		return hrv1connect.NewEmployeeServiceClient(s.connect(ctx, url))
 	}
 
 	var hireFields, updateFields employeeFields
@@ -66,15 +63,11 @@ func newHRCommand(s *session) *cobra.Command {
 		Short: "Register a new employee",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := client(cmd.Context())
-			if err != nil {
-				return err
-			}
 			info, err := hireFields.personalInfo()
 			if err != nil {
 				return err
 			}
-			res, err := c.HireEmployee(cmd.Context(), &hrv1.HireEmployeeRequest{
+			res, err := client(cmd.Context()).HireEmployee(cmd.Context(), &hrv1.HireEmployeeRequest{
 				EmployeeId: args[0], PersonalInfo: info, JobTitle: hireFields.jobTitle,
 			})
 			return printResult(cmd.OutOrStdout(), res, err)
@@ -87,15 +80,11 @@ func newHRCommand(s *session) *cobra.Command {
 		Short: "Replace the personal info and job title of an active employee",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := client(cmd.Context())
-			if err != nil {
-				return err
-			}
 			info, err := updateFields.personalInfo()
 			if err != nil {
 				return err
 			}
-			res, err := c.UpdateEmployee(cmd.Context(), &hrv1.UpdateEmployeeRequest{
+			res, err := client(cmd.Context()).UpdateEmployee(cmd.Context(), &hrv1.UpdateEmployeeRequest{
 				EmployeeId: args[0], PersonalInfo: info, JobTitle: updateFields.jobTitle,
 			})
 			return printResult(cmd.OutOrStdout(), res, err)
@@ -108,11 +97,7 @@ func newHRCommand(s *session) *cobra.Command {
 		Short: "Record that an active employee left the company",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := client(cmd.Context())
-			if err != nil {
-				return err
-			}
-			res, err := c.OffboardEmployee(cmd.Context(), &hrv1.OffboardEmployeeRequest{EmployeeId: args[0]})
+			res, err := client(cmd.Context()).OffboardEmployee(cmd.Context(), &hrv1.OffboardEmployeeRequest{EmployeeId: args[0]})
 			return printResult(cmd.OutOrStdout(), res, err)
 		},
 	}
@@ -122,11 +107,7 @@ func newHRCommand(s *session) *cobra.Command {
 		Short: "Show one employee",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := client(cmd.Context())
-			if err != nil {
-				return err
-			}
-			res, err := c.GetEmployee(cmd.Context(), &hrv1.GetEmployeeRequest{EmployeeId: args[0]})
+			res, err := client(cmd.Context()).GetEmployee(cmd.Context(), &hrv1.GetEmployeeRequest{EmployeeId: args[0]})
 			return printResult(cmd.OutOrStdout(), res, err)
 		},
 	}
@@ -137,11 +118,7 @@ func newHRCommand(s *session) *cobra.Command {
 		Short: "List employees",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := client(cmd.Context())
-			if err != nil {
-				return err
-			}
-			res, err := c.ListEmployees(cmd.Context(), &hrv1.ListEmployeesRequest{
+			res, err := client(cmd.Context()).ListEmployees(cmd.Context(), &hrv1.ListEmployeesRequest{
 				PageSize: page.size, PageToken: page.token,
 			})
 			return printResult(cmd.OutOrStdout(), res, err)
@@ -157,12 +134,8 @@ func newAdminCommand(s *session) *cobra.Command {
 	var url string
 	admin := &cobra.Command{Use: "admin", Short: "Call the admin API"}
 	admin.PersistentFlags().StringVar(&url, "url", fromEnv("ADMIN_API_URL", "http://localhost:8081"), "admin API URL")
-	client := func(ctx context.Context) (adminv1connect.EmployeeAdminServiceClient, error) {
-		c, err := s.connect(ctx, url)
-		if err != nil {
-			return nil, err
-		}
-		return adminv1connect.NewEmployeeAdminServiceClient(c), nil
+	client := func(ctx context.Context) adminv1connect.EmployeeAdminServiceClient {
+		return adminv1connect.NewEmployeeAdminServiceClient(s.connect(ctx, url))
 	}
 
 	var page pageFlags
@@ -171,11 +144,7 @@ func newAdminCommand(s *session) *cobra.Command {
 		Short: "List employees",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := client(cmd.Context())
-			if err != nil {
-				return err
-			}
-			res, err := c.ListEmployees(cmd.Context(), &adminv1.ListEmployeesRequest{
+			res, err := client(cmd.Context()).ListEmployees(cmd.Context(), &adminv1.ListEmployeesRequest{
 				PageSize: page.size, PageToken: page.token,
 			})
 			return printResult(cmd.OutOrStdout(), res, err)
@@ -189,11 +158,7 @@ func newAdminCommand(s *session) *cobra.Command {
 		Short: "Physically remove an employee record",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			c, err := client(cmd.Context())
-			if err != nil {
-				return err
-			}
-			res, err := c.DeleteEmployee(cmd.Context(), &adminv1.DeleteEmployeeRequest{
+			res, err := client(cmd.Context()).DeleteEmployee(cmd.Context(), &adminv1.DeleteEmployeeRequest{
 				EmployeeId: args[0], Reason: reason,
 			})
 			return printResult(cmd.OutOrStdout(), res, err)
@@ -206,12 +171,8 @@ func newAdminCommand(s *session) *cobra.Command {
 	return admin
 }
 
-func (s *session) connect(ctx context.Context, url string) (*connect.Client, error) {
-	httpClient, err := s.httpClient(ctx)
-	if err != nil {
-		return nil, err
-	}
-	return connect.NewClient(connecthttp.NewTransport(httpClient, url)), nil
+func (s *session) connect(ctx context.Context, url string) *connect.Client {
+	return connect.NewClient(connecthttp.NewTransport(oauth2.NewClient(ctx, savedToken{ctx, s}), url))
 }
 
 type employeeFields struct {
