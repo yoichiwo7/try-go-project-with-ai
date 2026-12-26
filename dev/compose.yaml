@@ -1,0 +1,50 @@
+# Backing services only. Tilt runs the backend and the frontend as host processes.
+# See docs/adr/0006-local-development-environment.md.
+name: employee-dev
+
+services:
+  mysql:
+    image: mysql:9.7
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: employee
+      MYSQL_USER: app
+      MYSQL_PASSWORD: app
+    ports: ["127.0.0.1:3306:3306"]
+    volumes: ["mysql-data:/var/lib/mysql"]
+    healthcheck:
+      # TCP, because the init phase of the image accepts only socket connections.
+      test: ["CMD", "mysqladmin", "ping", "-h127.0.0.1", "-uapp", "-papp", "--silent"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
+  dex:
+    image: dexidp/dex:v2.46.1-alpine
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    ports: ["127.0.0.1:5556:5556"]
+    volumes: ["./dex/config.yaml:/etc/dex/config.yaml:ro"]
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5556/dex/.well-known/openid-configuration"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0
+    command: ["--config=/etc/otelcol/config.yaml"]
+    # The audit volume belongs to root.
+    user: "0"
+    ports: ["127.0.0.1:4318:4318"]
+    volumes:
+      - ./otel-collector/config.yaml:/etc/otelcol/config.yaml:ro
+      - audit-log:/var/log/audit
+    depends_on: [lgtm]
+
+  lgtm:
+    image: grafana/otel-lgtm:0.44.0
+    ports: ["127.0.0.1:3000:3000"]
+
+volumes:
+  mysql-data:
+  audit-log:

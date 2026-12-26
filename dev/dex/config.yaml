@@ -1,0 +1,52 @@
+# Local identity provider. Every password is "password".
+issuer: http://localhost:5556/dex
+storage:
+  type: memory
+web:
+  http: 0.0.0.0:5556
+  allowedOrigins: ["http://localhost:5173"]
+expiry:
+  idTokens: 1h
+oauth2:
+  skipApprovalScreen: true
+  # Lets scripts/smoke-test.sh get tokens without a browser. Not for real users.
+  passwordConnector: local
+
+staticClients:
+  # The audience of every access token. No application logs in as this client.
+  - id: employee-api
+    name: Employee API
+    secret: unused
+    trustedPeers: [web, employeectl]
+  - id: web
+    name: Employee web UI
+    public: true
+    redirectURIs: ["http://localhost:5173/"]
+  - id: employeectl
+    name: Employee CLI
+    public: true
+    # The path of the issuer comes first.
+    redirectURIs: ["/dex/device/callback"]
+
+enablePasswordDB: true
+staticPasswords:
+  - email: hr@example.com
+    hash: &password "$2b$10$d1JuI81MvWwqHV2Vo6tc9.LT4b3F/nbopkI/JJoGM.xDcd5RDCN1e"
+    username: hr
+    userID: 00000000-0000-0000-0000-000000000001
+    groups: [hr]
+  - email: admin@example.com
+    hash: *password
+    username: admin
+    userID: 00000000-0000-0000-0000-000000000002
+    groups: [admin]
+  - email: both@example.com
+    hash: *password
+    username: both
+    userID: 00000000-0000-0000-0000-000000000003
+    groups: [hr, admin]
+  - email: nobody@example.com
+    hash: *password
+    username: nobody
+    userID: 00000000-0000-0000-0000-000000000004
+    groups: []

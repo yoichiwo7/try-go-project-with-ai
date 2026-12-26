@@ -1,0 +1,49 @@
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+
+connectors:
+  # The backend writes each log category under its own instrumentation scope.
+  # See backend/internal/telemetry/telemetry.go.
+  routing/logs:
+    default_pipelines: [logs/app]
+    table:
+      - context: log
+        condition: instrumentation_scope.name == "access"
+        pipelines: [logs/access]
+      - context: log
+        condition: instrumentation_scope.name == "audit"
+        pipelines: [logs/audit]
+
+exporters:
+  otlp_http/lgtm:
+    endpoint: http://lgtm:4318
+    sending_queue:
+      batch:
+  # Stands in for append-only audit storage with its own retention.
+  file/audit:
+    path: /var/log/audit/audit.jsonl
+    append: true
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [otlp_http/lgtm]
+    metrics:
+      receivers: [otlp]
+      exporters: [otlp_http/lgtm]
+    logs:
+      receivers: [otlp]
+      exporters: [routing/logs]
+    logs/app:
+      receivers: [routing/logs]
+      exporters: [otlp_http/lgtm]
+    logs/access:
+      receivers: [routing/logs]
+      exporters: [otlp_http/lgtm]
+    logs/audit:
+      receivers: [routing/logs]
+      exporters: [file/audit]

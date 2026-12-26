@@ -1,0 +1,75 @@
+analytics_settings(enable=False)
+
+# Tilt extensions (ext://) come from GitHub at startup, so this file avoids them.
+env = dict([
+    line.split('=', 1)
+    for line in str(read_file('dev.env')).splitlines()
+    if line and not line.startswith('#')
+])
+
+# Tilt ignores the top-level name in compose.yaml. The names must match, because
+# the Makefile uses the same containers through docker compose.
+docker_compose('compose.yaml', project_name='employee-dev')
+dc_resource('mysql', labels=['infra'])
+dc_resource('dex', labels=['infra'], links=[
+    link('http://localhost:5556/dex/.well-known/openid-configuration', 'OIDC discovery'),
+])
+dc_resource('lgtm', labels=['infra'], links=[link('http://localhost:3000', 'Grafana')])
+dc_resource('otel-collector', labels=['infra'])
+
+# Tilt counts a container as ready while its health check is still "starting", so
+# a first start on an empty volume would reach MySQL too early.
+local_resource(
+    'infra-healthy',
+    cmd='docker compose --project-name employee-dev up --detach --wait --no-recreate mysql dex',
+    resource_deps=['mysql', 'dex'],
+    labels=['infra'],
+)
+
+local_resource(
+    'migrate',
+    cmd='go run ./cmd/migrate',
+    dir='../backend',
+    env=env,
+    deps=['../backend/internal/mysql/migrations'],
+    resource_deps=['infra-healthy'],
+    labels=['backend'],
+)
+
+local_resource(
+    'api',
+    cmd='go build -o ../dev/.bin/api ./cmd/api',
+    dir='../backend',
+    serve_cmd='.bin/api',
+    serve_dir='.',
+    serve_env=env,
+    deps=['../backend/cmd/api', '../backend/internal', '../backend/gen', '../backend/go.mod'],
+    ignore=['../backend/**/*_test.go'],
+    resource_deps=['migrate', 'otel-collector'],
+    readiness_probe=probe(period_secs=2, http_get=http_get_action(8080, path='/healthz')),
+    links=[link('http://localhost:8080', 'HR API'), link('http://localhost:8081', 'Admin API')],
+    labels=['backend'],
+)
+
+local_resource(
+    'mask-offboarded',
+    cmd='go run ./cmd/mask-offboarded',
+    dir='../backend',
+    env=env,
+    trigger_mode=TRIGGER_MODE_MANUAL,
+    auto_init=False,
+    resource_deps=['migrate'],
+    labels=['backend'],
+)
+
+local_resource(
+    'frontend',
+    cmd='bun install --frozen-lockfile',
+    dir='../frontend',
+    serve_cmd='bun run dev',
+    serve_dir='../frontend',
+    deps=['../frontend/package.json', '../frontend/bun.lock'],
+    readiness_probe=probe(period_secs=2, http_get=http_get_action(5173)),
+    links=[link('http://localhost:5173', 'Web UI')],
+    labels=['frontend'],
+)
