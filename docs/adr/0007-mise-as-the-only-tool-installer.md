@@ -19,5 +19,6 @@ have their own Go, Node.js, and Bun, and they block the GitHub API for other rep
 
 - After an edit of `mise.toml`, run `make tools-lock`.
 - Dependabot does not support mise. A weekly workflow opens the update pull requests.
+  CI starts on them only after someone closes and reopens them.
 - The lockfile covers Linux on x64 and arm64, and macOS on arm64. Add other platforms to
   `LOCK_PLATFORMS` in the `Makefile`.

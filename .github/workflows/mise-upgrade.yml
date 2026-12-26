@@ -1,6 +1,7 @@
 # Dependabot does not support mise. This workflow opens the pull requests that
 # update mise.toml and mise.lock. It needs the repository setting "Allow GitHub
-# Actions to create and approve pull requests".
+# Actions to create and approve pull requests". GitHub does not start CI on a pull
+# request that its own token opened. Close and reopen the pull request to start it.
 name: Upgrade mise tools
 
 on:
@@ -23,5 +24,3 @@ jobs:
       pull-requests: write
     steps:
       - uses: jdx/mise-action/upgrade@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
-        env:
-          MISE_EXPERIMENTAL: "1"

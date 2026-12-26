@@ -45,9 +45,14 @@ stateDiagram-v2
 
 ## Audit
 
-The audit log has one event for each hire, update, offboard, mask, and delete, failed
-attempts included. It also has one for each call that a user's group does not allow. An
-event names the actor and the employee ID. It never has the personal info of the employee.
+The audit log has one event for each hire, update, offboard, mask, and delete. The event
+names the actor, the employee ID, and the result. An attempt that breaks a rule of the
+lifecycle has an event too. A request with invalid fields does not.
+
+A call that the group of the user does not allow also has an event. It names the actor
+and the API method.
+
+No event has the personal info of the employee.
 
 ## Known limits
 

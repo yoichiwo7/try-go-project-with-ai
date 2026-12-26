@@ -30,9 +30,9 @@ password `password`.
 
 ```sh
 cd backend
-go run ./cmd/employeectl login
-go run ./cmd/employeectl hr hire E001 --name "Aiko Tanaka" --gender female --age 34 --job-title Engineer
-go run ./cmd/employeectl admin delete E001 --reason "registered by mistake"
+mise exec -- go run ./cmd/employeectl login
+mise exec -- go run ./cmd/employeectl hr hire E001 --name "Aiko Tanaka" --gender female --age 34 --job-title Engineer
+mise exec -- go run ./cmd/employeectl admin delete E001 --reason "registered by mistake"
 ```
 
 ## Work on the code
@@ -41,7 +41,7 @@ Run `make help` for all targets. The most used ones are:
 
 | Command | Effect |
 | --- | --- |
-| `make check` | Lint, test, and build everything, as CI does. |
+| `make check` | Lint, test, and build everything. CI also checks that the generated code is up to date. |
 | `make generate` | Regenerate code after a change in `proto/`. |
 | `make fix` | Format the code and apply automatic fixes. |
 | `make smoke-test` | Check the running local environment end to end. |

@@ -19,8 +19,10 @@ locally for now, but the mechanism should work with a real identity provider.
 
 ## Consequences
 
-- Another provider needs only new values for `OIDC_ISSUER` and `OIDC_AUDIENCE`, a
-  `groups` claim, and a replacement for the audience scope, which is specific to Dex.
+- Another provider must supply a `groups` claim. The server then needs new values for
+  `OIDC_ISSUER` and `OIDC_AUDIENCE`, and the web UI for `VITE_OIDC_AUTHORITY` and
+  `VITE_OIDC_CLIENT_ID`. The clients also need another audience scope, because the
+  current one is specific to Dex.
 - A user who loses a group keeps access until the token expires. Local tokens last one hour.
 - The local Dex allows the password grant, so that the smoke test can run without a
   browser. Do not copy that setting to a shared environment.

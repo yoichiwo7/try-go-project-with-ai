@@ -19,7 +19,7 @@ periods, and access rules. The application should not know the storage systems.
 ## Consequences
 
 - To change a destination, change `dev/otel-collector/config.yaml`, not the code.
-- Each log record has the trace ID, so Grafana can show the logs of one request.
+- In the collector, each log record of an API call has the trace ID, so Grafana can show the logs of one request.
 - The audit event is sent after the database commit. A crash between the two, or a long
   collector outage, loses the event. If audit records must be complete, write them to a
   table in the same transaction and forward them from there.
