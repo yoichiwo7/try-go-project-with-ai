@@ -1,12 +1,7 @@
-import {
-  createConnectQueryKey,
-  useInfiniteQuery,
-  useMutation,
-} from "@connectrpc/connect-query";
-import { useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation } from "@connectrpc/connect-query";
 import { type SubmitEvent, useState } from "react";
 import { Dialog } from "../../components/dialog";
-import { EmployeeList } from "../../components/employee-list";
+import { byPageToken, EmployeeList } from "../../components/employee-list";
 import { ErrorMessage } from "../../components/error-message";
 import { EmployeeAdminService } from "../../gen/admin/v1/employee_admin_service_pb";
 
@@ -14,14 +9,7 @@ const { listEmployees, deleteEmployee } = EmployeeAdminService.method;
 
 export function AdminPage() {
   const [deletingId, setDeletingId] = useState<string>();
-  const query = useInfiniteQuery(
-    listEmployees,
-    { pageToken: "" },
-    {
-      pageParamKey: "pageToken",
-      getNextPageParam: (lastPage) => lastPage.nextPageToken || undefined,
-    },
-  );
+  const query = useInfiniteQuery(listEmployees, { pageToken: "" }, byPageToken);
 
   return (
     <>
@@ -55,16 +43,7 @@ function DeleteDialog({
   employeeId: string;
   onClose: () => void;
 }) {
-  const queryClient = useQueryClient();
-  const remove = useMutation(deleteEmployee, {
-    onSuccess: () =>
-      queryClient.invalidateQueries({
-        queryKey: createConnectQueryKey({
-          schema: listEmployees,
-          cardinality: "infinite",
-        }),
-      }),
-  });
+  const remove = useMutation(deleteEmployee);
 
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();

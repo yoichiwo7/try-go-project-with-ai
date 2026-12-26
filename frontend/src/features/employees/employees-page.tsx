@@ -1,12 +1,7 @@
-import {
-  createConnectQueryKey,
-  useInfiniteQuery,
-  useMutation,
-} from "@connectrpc/connect-query";
-import { useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation } from "@connectrpc/connect-query";
 import { useState } from "react";
 import { Dialog } from "../../components/dialog";
-import { EmployeeList } from "../../components/employee-list";
+import { byPageToken, EmployeeList } from "../../components/employee-list";
 import { ErrorMessage } from "../../components/error-message";
 import {
   type Employee,
@@ -23,14 +18,7 @@ type OpenAction = { kind: "edit" | "offboard"; employee: Employee };
 export function EmployeesPage() {
   const [action, setAction] = useState<OpenAction>();
   const closeAction = () => setAction(undefined);
-  const query = useInfiniteQuery(
-    listEmployees,
-    { pageToken: "" },
-    {
-      pageParamKey: "pageToken",
-      getNextPageParam: (lastPage) => lastPage.nextPageToken || undefined,
-    },
-  );
+  const query = useInfiniteQuery(listEmployees, { pageToken: "" }, byPageToken);
 
   return (
     <>
@@ -69,19 +57,8 @@ export function EmployeesPage() {
   );
 }
 
-function useRefreshList() {
-  const queryClient = useQueryClient();
-  return () =>
-    queryClient.invalidateQueries({
-      queryKey: createConnectQueryKey({
-        schema: listEmployees,
-        cardinality: "infinite",
-      }),
-    });
-}
-
 function HireSection() {
-  const hire = useMutation(hireEmployee, { onSuccess: useRefreshList() });
+  const hire = useMutation(hireEmployee);
   return (
     <section aria-labelledby="hire-heading">
       <h2 id="hire-heading">Hire an employee</h2>
@@ -103,7 +80,7 @@ function HireSection() {
 type ActionDialogProps = { employee: Employee; onClose: () => void };
 
 function EditDialog({ employee, onClose }: ActionDialogProps) {
-  const update = useMutation(updateEmployee, { onSuccess: useRefreshList() });
+  const update = useMutation(updateEmployee);
   return (
     <Dialog title={`Edit ${employee.employeeId}`} onClose={onClose}>
       <EmployeeForm
@@ -118,9 +95,7 @@ function EditDialog({ employee, onClose }: ActionDialogProps) {
 }
 
 function OffboardDialog({ employee, onClose }: ActionDialogProps) {
-  const offboard = useMutation(offboardEmployee, {
-    onSuccess: useRefreshList(),
-  });
+  const offboard = useMutation(offboardEmployee);
   return (
     <Dialog title={`Offboard ${employee.employeeId}`} onClose={onClose}>
       <p>

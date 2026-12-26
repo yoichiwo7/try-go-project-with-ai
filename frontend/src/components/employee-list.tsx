@@ -27,6 +27,13 @@ type EmployeeQuery = Pick<
   | "fetchNextPage"
 >;
 
+/** Options of useInfiniteQuery for the list methods of both APIs. */
+export const byPageToken = {
+  pageParamKey: "pageToken",
+  getNextPageParam: (lastPage: { nextPageToken: string }) =>
+    lastPage.nextPageToken || undefined,
+} as const;
+
 export function EmployeeList({
   query,
   actions,
