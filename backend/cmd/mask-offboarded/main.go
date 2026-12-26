@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -27,15 +28,27 @@ type config struct {
 
 func main() {
 	if err := run(); err != nil {
-		slog.Error("masking failed", "error", err)
+		slog.Error("mask-offboarded failed", "error", err)
 		os.Exit(1)
 	}
 }
 
-func run() (err error) {
+func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
+	tel, err := telemetry.Setup(ctx, "mask-offboarded")
+	if err != nil {
+		return err
+	}
+	err = mask(ctx, tel)
+	if err != nil {
+		tel.AppLog.ErrorContext(ctx, "masking failed", "error.message", err.Error())
+	}
+	return errors.Join(err, tel.Shutdown(ctx))
+}
+
+func mask(ctx context.Context, tel *telemetry.Telemetry) error {
 	cfg, err := env.ParseAs[config]()
 	if err != nil {
 		return err
@@ -43,16 +56,6 @@ func run() (err error) {
 	if cfg.Retention < 0 {
 		return errors.New("MASK_RETENTION must not be negative")
 	}
-	tel, err := telemetry.Setup(ctx, "mask-offboarded")
-	if err != nil {
-		return err
-	}
-	defer func() {
-		flushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer cancel()
-		err = errors.Join(err, tel.Shutdown(flushCtx))
-	}()
-
 	db, err := mysql.Open(ctx, cfg.DatabaseDSN)
 	if err != nil {
 		return err
@@ -66,6 +69,9 @@ func run() (err error) {
 	ctx = audit.WithActor(ctx, audit.Actor{ID: "mask-offboarded"})
 	service := employee.NewService(store, audit.NewLogger(tel.AuditLog), time.Now)
 	masked, err := service.MaskOffboarded(ctx, cfg.Retention)
+	if err != nil {
+		return fmt.Errorf("masked %d employees, then: %w", masked, err)
+	}
 	tel.AppLog.InfoContext(ctx, "masking finished", "masked", masked, "retention", cfg.Retention.String())
-	return err
+	return nil
 }

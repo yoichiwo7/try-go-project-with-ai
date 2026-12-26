@@ -6,10 +6,12 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -18,6 +20,9 @@ import (
 	"connectrpc.com/connect/v2"
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/coreos/go-oidc/v3/oidc/oidctest"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"golang.org/x/oauth2"
 	"golang.org/x/sync/errgroup"
 
@@ -39,6 +44,7 @@ const audience = "employee-api"
 // testSystem runs both APIs over HTTP, with a real database and a fake issuer.
 type testSystem struct {
 	t         *testing.T
+	store     employee.Store
 	service   *employee.Service
 	issuer    string
 	key       *rsa.PrivateKey
@@ -72,7 +78,7 @@ func newTestSystem(t *testing.T) *testSystem {
 	}
 
 	s := &testSystem{
-		t: t, issuer: idpServer.URL, key: key,
+		t: t, store: store, issuer: idpServer.URL, key: key,
 		now:  time.Date(2026, 4, 1, 9, 0, 0, 0, time.UTC),
 		logs: new(bytes.Buffer), accessLog: new(bytes.Buffer),
 	}
@@ -215,6 +221,65 @@ func TestHRAPIRejectsInvalidOperations(t *testing.T) {
 	wantCode(t, err, connect.CodeInvalidArgument)
 }
 
+func TestAuditLogHasRejectedOperationsButNotInvalidRequests(t *testing.T) {
+	s := newTestSystem(t)
+	s.hire("E1")
+	s.offboard("E1")
+	_, err := s.hr().UpdateEmployee(t.Context(), &hrv1.UpdateEmployeeRequest{
+		EmployeeId: "E1", PersonalInfo: hireRequest("E1").PersonalInfo, JobTitle: "Manager",
+	})
+	wantCode(t, err, connect.CodeFailedPrecondition)
+	_, err = s.hr().HireEmployee(t.Context(), hireRequest("not valid"))
+	wantCode(t, err, connect.CodeInvalidArgument)
+
+	var got []string
+	for line := range strings.Lines(s.logs.String()) {
+		var event struct {
+			Action  string `json:"audit.action"`
+			Outcome string `json:"audit.outcome"`
+		}
+		if err := json.Unmarshal([]byte(line), &event); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, event.Action+" "+event.Outcome)
+	}
+	want := []string{"employee.hire success", "employee.offboard success", "employee.update failure"}
+	if !slices.Equal(got, want) {
+		t.Errorf("audit events = %q, want %q", got, want)
+	}
+}
+
+func TestPersonalInfoStaysOutOfLogsAndTraces(t *testing.T) {
+	spans := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(trace.NewTracerProvider(trace.WithSpanProcessor(spans)))
+
+	s := newTestSystem(t)
+	s.hire("E1")
+	_, err := s.hr().HireEmployee(t.Context(), hireRequest("E1"))
+	wantCode(t, err, connect.CodeAlreadyExists)
+	_, err = s.hr().UpdateEmployee(t.Context(), &hrv1.UpdateEmployeeRequest{
+		EmployeeId: "E1", PersonalInfo: hireRequest("E1").PersonalInfo, JobTitle: "Manager",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var traces strings.Builder
+	for _, span := range spans.Ended() {
+		fmt.Fprintln(&traces, span.Name(), span.Attributes(), span.Status(), span.Events())
+	}
+	if !strings.Contains(traces.String(), "INSERT INTO") {
+		t.Fatalf("the traces have no SQL, so this test proves nothing:\n%s", &traces)
+	}
+	for output, text := range map[string]string{
+		"traces": traces.String(), "audit log": s.logs.String(), "access log": s.accessLog.String(),
+	} {
+		if strings.Contains(text, "Aiko") {
+			t.Errorf("%s contain personal info:\n%s", output, text)
+		}
+	}
+}
+
 func TestListEmployeesPages(t *testing.T) {
 	s := newTestSystem(t)
 	for _, id := range []string{"E3", "E1", "E2"} {
@@ -243,28 +308,34 @@ func TestListEmployeesPages(t *testing.T) {
 
 func TestAdminDeletesInAnyStatus(t *testing.T) {
 	s := newTestSystem(t)
-	s.hire("E1")
-
-	_, err := s.admin().DeleteEmployee(t.Context(), &adminv1.DeleteEmployeeRequest{EmployeeId: "E1"})
-	wantCode(t, err, connect.CodeInvalidArgument) // the reason is missing
-	_, err = s.admin().DeleteEmployee(t.Context(), &adminv1.DeleteEmployeeRequest{
-		EmployeeId: "E1", Reason: "duplicate registration",
-	})
-	if err != nil {
+	s.hire("MASKED")
+	s.offboard("MASKED")
+	if _, err := s.service.MaskOffboarded(t.Context(), 0); err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.hr().GetEmployee(t.Context(), &hrv1.GetEmployeeRequest{EmployeeId: "E1"})
-	wantCode(t, err, connect.CodeNotFound)
-	_, err = s.admin().DeleteEmployee(t.Context(), &adminv1.DeleteEmployeeRequest{EmployeeId: "E1", Reason: "again"})
+	s.hire("LEFT")
+	s.offboard("LEFT")
+	s.hire("ACTIVE")
+
+	_, err := s.admin().DeleteEmployee(t.Context(), &adminv1.DeleteEmployeeRequest{EmployeeId: "ACTIVE"})
+	wantCode(t, err, connect.CodeInvalidArgument) // the reason is missing
+	for _, id := range []string{"ACTIVE", "LEFT", "MASKED"} {
+		_, err = s.admin().DeleteEmployee(t.Context(), &adminv1.DeleteEmployeeRequest{
+			EmployeeId: id, Reason: "duplicate registration",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = s.hr().GetEmployee(t.Context(), &hrv1.GetEmployeeRequest{EmployeeId: id})
+		wantCode(t, err, connect.CodeNotFound)
+	}
+	_, err = s.admin().DeleteEmployee(t.Context(), &adminv1.DeleteEmployeeRequest{EmployeeId: "ACTIVE", Reason: "again"})
 	wantCode(t, err, connect.CodeNotFound)
 
 	for _, want := range []string{`"employee.delete"`, `"duplicate registration"`, `"user-1"`} {
 		if !strings.Contains(s.logs.String(), want) {
 			t.Errorf("audit log does not contain %s:\n%s", want, s.logs)
 		}
-	}
-	if strings.Contains(s.logs.String(), "Aiko") {
-		t.Errorf("audit log contains personal info:\n%s", s.logs)
 	}
 }
 
@@ -336,6 +407,41 @@ func TestParallelMaskingRunsMaskEachEmployeeOnce(t *testing.T) {
 	}
 }
 
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+func TestInterruptedMaskingLeavesTheRestToTheNextRun(t *testing.T) {
+	const employees = 5
+	s := newTestSystem(t)
+	for i := range employees {
+		id := fmt.Sprintf("E%d", i)
+		s.hire(id)
+		s.offboard(id)
+	}
+
+	ctx, interrupt := context.WithCancel(t.Context())
+	var log bytes.Buffer
+	interruptAfterFirst := writerFunc(func(p []byte) (int, error) {
+		interrupt()
+		return log.Write(p)
+	})
+	auditLog := audit.NewLogger(slog.New(slog.NewJSONHandler(interruptAfterFirst, nil)))
+	service := employee.NewService(s.store, auditLog, func() time.Time { return s.now })
+	masked, err := service.MaskOffboarded(ctx, 0)
+	if masked != 1 || !errors.Is(err, context.Canceled) {
+		t.Errorf("interrupted run masked %d employees with error %v, want 1 and context.Canceled", masked, err)
+	}
+	if strings.Contains(log.String(), `"failure"`) {
+		t.Errorf("audit log has failures for employees that the run did not reach:\n%s", &log)
+	}
+
+	masked, err = s.service.MaskOffboarded(t.Context(), 0)
+	if masked != employees-1 || err != nil {
+		t.Errorf("next run masked %d employees with error %v, want %d", masked, err, employees-1)
+	}
+}
+
 func TestEachAPIRequiresItsGroup(t *testing.T) {
 	s := newTestSystem(t)
 	valid := time.Now().Add(time.Hour)
@@ -383,10 +489,12 @@ func TestEachAPIRequiresItsGroup(t *testing.T) {
 			}
 		})
 	}
-	if !strings.Contains(s.logs.String(), `"access.denied"`) {
-		t.Error("audit log does not record the denied calls")
+	for _, want := range []string{`"access.denied"`, `"rpc.method":"admin.v1.EmployeeAdminService/ListEmployees"`} {
+		if !strings.Contains(s.logs.String(), want) {
+			t.Errorf("audit log does not contain %s", want)
+		}
 	}
-	for _, want := range []string{`"unauthenticated"`, `"permission_denied"`, `"ok"`, `"user.id":"user-1"`} {
+	for _, want := range []string{`"UNAUTHENTICATED"`, `"PERMISSION_DENIED"`, `"OK"`, `"user.id":"user-1"`} {
 		if !strings.Contains(s.accessLog.String(), want) {
 			t.Errorf("access log does not contain %s", want)
 		}

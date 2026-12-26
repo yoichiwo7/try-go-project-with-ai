@@ -34,6 +34,8 @@ type Event struct {
 	Action     Action
 	EmployeeID string
 	Reason     string
+	// Method is the API method of a denied call.
+	Method string
 	// Err is the result of the action. Nil means that it succeeded.
 	Err error
 }
@@ -48,13 +50,16 @@ func NewLogger(log *slog.Logger) *Logger {
 
 func (l *Logger) Record(ctx context.Context, e Event) {
 	actor, _ := ctx.Value(actorKey{}).(Actor)
+	outcome := "success"
+	if e.Err != nil {
+		outcome = "failure"
+	}
 	attrs := []slog.Attr{
 		slog.String("audit.action", string(e.Action)),
-		slog.String("audit.outcome", "success"),
+		slog.String("audit.outcome", outcome),
 		slog.String("user.id", actor.ID),
 	}
 	if e.Err != nil {
-		attrs[1] = slog.String("audit.outcome", "failure")
 		attrs = append(attrs, slog.String("error.message", e.Err.Error()))
 	}
 	if actor.Email != "" {
@@ -62,6 +67,9 @@ func (l *Logger) Record(ctx context.Context, e Event) {
 	}
 	if e.EmployeeID != "" {
 		attrs = append(attrs, slog.String("employee.id", e.EmployeeID))
+	}
+	if e.Method != "" {
+		attrs = append(attrs, slog.String("rpc.method", e.Method))
 	}
 	if e.Reason != "" {
 		attrs = append(attrs, slog.String("audit.reason", e.Reason))

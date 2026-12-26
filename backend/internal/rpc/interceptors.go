@@ -27,14 +27,14 @@ func logAccess(log *slog.Logger) connect.ServerInterceptor {
 			caller := new(auth.Identity)
 			err := next(context.WithValue(ctx, callerKey{}, caller), spec, stream)
 
-			code := "ok"
+			// The same spelling as in the spans of otelconnect.
+			code := "OK"
 			if err != nil {
-				code = connect.CodeOf(err).String()
+				code = strings.ToUpper(connect.CodeOf(err).String())
 			}
 			info, _ := connect.CallInfoForServerContext(ctx)
 			log.LogAttrs(ctx, slog.LevelInfo, "rpc",
-				slog.String("rpc.system.name", info.Protocol),
-				slog.String("rpc.method", strings.TrimPrefix(spec.Procedure, "/")),
+				slog.String("rpc.method", method(spec)),
 				slog.String("rpc.response.status_code", code),
 				slog.Float64("duration_ms", float64(time.Since(start).Microseconds())/1000),
 				slog.String("client.address", info.PeerAddr),
@@ -44,6 +44,11 @@ func logAccess(log *slog.Logger) connect.ServerInterceptor {
 			return err
 		}
 	}
+}
+
+// method returns the RPC method as OpenTelemetry writes it, without the leading slash.
+func method(spec connect.Spec) string {
+	return strings.TrimPrefix(spec.Procedure, "/")
 }
 
 var domainErrorCodes = []struct {
@@ -85,7 +90,7 @@ func translateErrors(log *slog.Logger) connect.ServerInterceptor {
 }
 
 func internalError(ctx context.Context, log *slog.Logger, spec connect.Spec, err error) error {
-	log.ErrorContext(ctx, "rpc failed", "rpc.method", spec.Procedure, "error.message", err.Error())
+	log.ErrorContext(ctx, "rpc failed", "rpc.method", method(spec), "error.message", err.Error())
 	return connect.NewError(connect.CodeInternal, "internal error").WithCause(err)
 }
 
@@ -110,7 +115,7 @@ func requireGroup(log *slog.Logger, verifier *auth.Verifier, group auth.Group, a
 			ctx = audit.WithActor(ctx, audit.Actor{ID: identity.Subject, Email: identity.Email})
 			if !identity.InGroup(group) {
 				err := connect.Errorf(connect.CodePermissionDenied, "%s requires the %q group", spec.Procedure, group)
-				auditLog.Record(ctx, audit.Event{Action: audit.AccessDenied, Err: err})
+				auditLog.Record(ctx, audit.Event{Action: audit.AccessDenied, Method: method(spec), Err: err})
 				return err
 			}
 			return next(ctx, spec, stream)

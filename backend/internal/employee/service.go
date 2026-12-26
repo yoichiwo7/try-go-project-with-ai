@@ -97,6 +97,10 @@ func (s *Service) MaskOffboarded(ctx context.Context, retention time.Duration) (
 	masked := 0
 	var errs []error
 	for _, id := range ids {
+		if err := ctx.Err(); err != nil {
+			errs = append(errs, err)
+			break
+		}
 		_, err := s.store.Update(ctx, id, func(e *Employee) error { return e.Mask(now, retention) })
 		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrInvalidState) {
 			continue // another run masked it, or an administrator deleted it

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"time"
 
 	"go.opentelemetry.io/contrib/bridges/otelslog"
 	"go.opentelemetry.io/contrib/exporters/autoexport"
@@ -27,6 +28,8 @@ const (
 	categoryAccess = "access"
 	categoryAudit  = "audit"
 )
+
+const flushTimeout = 10 * time.Second
 
 type Telemetry struct {
 	AppLog    *slog.Logger
@@ -79,16 +82,23 @@ func Setup(ctx context.Context, serviceName string) (*Telemetry, error) {
 		AccessLog: newLogger(categoryAccess),
 		AuditLog:  newLogger(categoryAudit),
 		shutdown: []func(context.Context) error{
-			tracerProvider.Shutdown, meterProvider.Shutdown, loggerProvider.Shutdown,
+			// Logs go first, because a lost audit record matters most when the time runs out.
+			loggerProvider.Shutdown, tracerProvider.Shutdown, meterProvider.Shutdown,
 		},
 	}, nil
 }
 
-// Shutdown flushes buffered telemetry. Call it before the process exits.
+// Shutdown flushes buffered telemetry and gives up after flushTimeout. Call it
+// before the process exits. It also works when ctx is already canceled.
 func (t *Telemetry) Shutdown(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), flushTimeout)
+	defer cancel()
 	errs := make([]error, len(t.shutdown))
 	for i, shutdown := range t.shutdown {
 		errs[i] = shutdown(ctx)
 	}
-	return errors.Join(errs...)
+	if err := errors.Join(errs...); err != nil {
+		return fmt.Errorf("flush telemetry: %w", err)
+	}
+	return nil
 }

@@ -40,24 +40,26 @@ func main() {
 	}
 }
 
-func run() (err error) {
+func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	cfg, err := env.ParseAs[config]()
-	if err != nil {
-		return err
-	}
 	tel, err := telemetry.Setup(ctx, "employee-api")
 	if err != nil {
 		return err
 	}
-	defer func() {
-		flushCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
-		defer cancel()
-		err = errors.Join(err, tel.Shutdown(flushCtx))
-	}()
+	err = serveAPIs(ctx, tel)
+	if err != nil {
+		tel.AppLog.ErrorContext(ctx, "api stopped", "error.message", err.Error())
+	}
+	return errors.Join(err, tel.Shutdown(ctx))
+}
 
+func serveAPIs(ctx context.Context, tel *telemetry.Telemetry) error {
+	cfg, err := env.ParseAs[config]()
+	if err != nil {
+		return err
+	}
 	db, err := mysql.Open(ctx, cfg.DatabaseDSN)
 	if err != nil {
 		return err
