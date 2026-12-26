@@ -20,7 +20,8 @@ repository language is English.
 
 Use the `make` targets. They run the pinned tools. `make help` lists them.
 
-- Before you commit, run `make check`. Docker must run, because the backend tests use MySQL.
+- Before you commit, run `make check`. Docker must run, because the backend
+  integration tests use MySQL. `make test-backend-unit` needs no Docker.
 - After a change in `proto/`, run `make generate` and commit the result. Never edit
   `backend/gen/` or `frontend/src/gen/`.
 - After a change in `mise.toml`, run `make tools-lock`.
@@ -37,13 +38,23 @@ Use the `make` targets. They run the pinned tools. `make help` lists them.
   request fields is in `proto/`.
 - `backend/internal/mysql` has the queries and the migrations. Never edit a migration
   that is on `main`. Add a new one.
+- `backend/integration` has every backend test that needs a database, a server, or files.
 - `frontend/src/features` has one folder per page.
 
 ## Tests
 
-Test what a user of the code can observe. Backend tests call the real APIs with a
-real MySQL. Frontend tests drive the rendered page with a fake transport. Do not
-skip a test to make a run pass.
+Before you add or change a test, read
+[the test guide](.claude/skills/write-tests/SKILL.md).
+
+- **Unit tests** check pure logic: values in, values out. They are next to the code:
+  `*_test.go` in the backend, `*.test.ts` in the frontend.
+- **Integration tests** in `backend/integration` call the real programs and APIs with a
+  real MySQL.
+- **Page tests**, `*.test.tsx` in the frontend, drive the rendered page with a fake
+  transport. They are the frontend counterpart of integration tests.
+- Do not use mocks, and do not replace MySQL with SQLite. If logic needs a mock to be
+  tested, move it to a function that does not.
+- Add only essential tests. Do not skip a test to make a run pass.
 
 ## Commits, issues, and pull requests
 

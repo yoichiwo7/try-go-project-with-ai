@@ -14,3 +14,4 @@ record. Add a new one that replaces it.
 | [0006](0006-local-development-environment.md) | Run applications on the host and services in Compose |
 | [0007](0007-mise-as-the-only-tool-installer.md) | Install every tool with mise and a lockfile |
 | [0008](0008-lock-github-actions.md) | Lock GitHub Actions with `actions.lock` |
+| [0009](0009-pure-unit-tests.md) | Keep unit tests pure and integration tests in their own directory |

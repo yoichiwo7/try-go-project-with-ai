@@ -42,6 +42,7 @@ Run `make help` for all targets. The most used ones are:
 | Command | Effect |
 | --- | --- |
 | `make check` | Lint, test, and build everything. CI also checks that the generated code is up to date. |
+| `make test-backend-unit` | Run the backend unit tests. They need no Docker. |
 | `make generate` | Regenerate code after a change in `proto/`. |
 | `make fix` | Format the code and apply automatic fixes. |
 | `make smoke-test` | Check the running local environment end to end. |
