@@ -81,7 +81,8 @@ func (s *EmployeeStore) Update(
 			return err
 		}
 		updated = e
-		return tx.Save(toRow(e)).Error
+		// Not Save, which inserts a row when the update changes nothing.
+		return tx.Select("*").Updates(toRow(e)).Error
 	})
 	if err != nil {
 		return nil, err
