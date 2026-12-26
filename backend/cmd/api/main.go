@@ -97,13 +97,9 @@ func run() (err error) {
 
 // serve runs until ctx is done, then waits for in-flight requests.
 func serve(ctx context.Context, log *slog.Logger, name, addr string, handler http.Handler) error {
-	protocols := new(http.Protocols)
-	protocols.SetHTTP1(true)
-	protocols.SetUnencryptedHTTP2(true) // for gRPC clients
 	server := &http.Server{
 		Addr:              addr,
 		Handler:           handler,
-		Protocols:         protocols,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       30 * time.Second,
 		WriteTimeout:      30 * time.Second,

@@ -52,7 +52,7 @@ func newHandler(d Deps, group auth.Group, register func(*connect.Server)) (http.
 		tracing,
 		logAccess(d.AccessLog),
 		translateErrors(d.AppLog),
-		requireGroup(d.Verifier, group, d.Audit),
+		requireGroup(d.AppLog, d.Verifier, group, d.Audit),
 		validate.NewServerInterceptor(),
 	)
 	register(server)

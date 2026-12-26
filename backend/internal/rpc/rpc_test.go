@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"connectrpc.com/connect/v2/connecthttp"
 	"github.com/coreos/go-oidc/v3/oidc/oidctest"
 	"golang.org/x/oauth2"
+	"golang.org/x/sync/errgroup"
 
 	adminv1 "github.com/yoichiwo7/try-go-project-with-ai/backend/gen/admin/v1"
 	"github.com/yoichiwo7/try-go-project-with-ai/backend/gen/admin/v1/adminv1connect"
@@ -302,6 +304,35 @@ func TestMaskOffboardedClearsPersonalInfoAfterRetention(t *testing.T) {
 	}, "\n")
 	if strings.Join(got, "\n") != want {
 		t.Errorf("employees =\n%s\nwant\n%s", strings.Join(got, "\n"), want)
+	}
+}
+
+func TestParallelMaskingRunsMaskEachEmployeeOnce(t *testing.T) {
+	const employees = 20
+	s := newTestSystem(t)
+	for i := range employees {
+		id := fmt.Sprintf("E%d", i)
+		s.hire(id)
+		s.offboard(id)
+	}
+
+	var masked atomic.Int64
+	var runs errgroup.Group
+	for range 4 {
+		runs.Go(func() error {
+			n, err := s.service.MaskOffboarded(t.Context(), 0)
+			masked.Add(int64(n))
+			return err
+		})
+	}
+	if err := runs.Wait(); err != nil {
+		t.Error(err)
+	}
+	if masked.Load() != employees {
+		t.Errorf("masked %d employees, want %d", masked.Load(), employees)
+	}
+	if got := strings.Count(s.logs.String(), `"audit.action":"employee.mask"`); got != employees {
+		t.Errorf("audit log has %d masking events, want %d", got, employees)
 	}
 }
 

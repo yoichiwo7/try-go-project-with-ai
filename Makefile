@@ -22,7 +22,7 @@ setup: ## Install the pinned tools and all dependencies
 generate: ## Generate Go and TypeScript code from proto/
 	$(X) buf generate
 
-check: lint test build ## Run everything that CI runs
+check: lint test build ## Run every CI check except the one for stale generated code
 
 lint: lint-proto lint-backend lint-frontend lint-repo ## Run every linter
 
@@ -48,9 +48,10 @@ fix: ## Format the code and apply automatic lint fixes
 
 test: test-backend test-frontend ## Run every test
 
+# Go cannot see that the database changed, so -count=1 turns off its test cache.
 test-backend: ## Run the backend tests against MySQL in Docker
 	$(COMPOSE) up --detach --wait mysql
-	cd backend && TEST_DATABASE_DSN='$(TEST_DATABASE_DSN)' $(X) go test -race ./...
+	cd backend && TEST_DATABASE_DSN='$(TEST_DATABASE_DSN)' $(X) go test -race -count=1 ./...
 
 test-frontend:
 	cd frontend && $(X) bun run test

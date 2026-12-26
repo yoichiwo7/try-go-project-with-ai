@@ -90,7 +90,7 @@ func internalError(ctx context.Context, log *slog.Logger, spec connect.Spec, err
 }
 
 // requireGroup authenticates the bearer token and rejects callers outside group.
-func requireGroup(verifier *auth.Verifier, group auth.Group, auditLog *audit.Logger) connect.ServerInterceptor {
+func requireGroup(log *slog.Logger, verifier *auth.Verifier, group auth.Group, auditLog *audit.Logger) connect.ServerInterceptor {
 	return func(next connect.ServerFunc) connect.ServerFunc {
 		return func(ctx context.Context, spec connect.Spec, stream connect.ServerStream) error {
 			info, _ := connect.CallInfoForServerContext(ctx)
@@ -100,6 +100,8 @@ func requireGroup(verifier *auth.Verifier, group auth.Group, auditLog *audit.Log
 			}
 			identity, err := verifier.Verify(ctx, token)
 			if err != nil {
+				// The cause can be an unreachable identity provider, which the client cannot see.
+				log.WarnContext(ctx, "token rejected", "error.message", err.Error())
 				return connect.NewError(connect.CodeUnauthenticated, "invalid bearer token").WithCause(err)
 			}
 			if caller, ok := ctx.Value(callerKey{}).(*auth.Identity); ok {
