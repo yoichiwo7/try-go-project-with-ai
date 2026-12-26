@@ -10,9 +10,11 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 mkdir -p .tilt
+pid=
 if ! tilt get session >/dev/null 2>&1; then
   nohup tilt up --stream >.tilt/tilt.log 2>&1 &
-  echo $! >.tilt/pid
+  pid=$!
+  echo "$pid" >.tilt/pid
 fi
 
 fail() {
@@ -24,11 +26,12 @@ fail() {
 # Unlike `tilt wait`, this stops at the first failed resource.
 resources=(mysql dex lgtm otel-collector migrate api frontend)
 for ((waited = 0; ; waited++)); do
-  state=$(tilt get uiresource "${resources[@]}" -o json 2>/dev/null) || state='{}'
+  [ -z "$pid" ] || kill -0 "$pid" 2>/dev/null || fail "Tilt stopped."
+  state=$(tilt get uiresource --ignore-not-found "(Tiltfile)" "${resources[@]}" -o json 2>/dev/null) || state='{}'
   failed=$(jq -r '[.items[]? | select(.status.updateStatus == "error" or .status.runtimeStatus == "error")
     | .metadata.name] | join(", ")' <<<"$state")
   [ -z "$failed" ] || fail "Failed to start: $failed."
-  ready=$(jq '[.items[]?.status.conditions[]? | select(.type == "Ready" and .status == "True")] | length' <<<"$state")
+  ready=$(jq '[.items[]? | select(.metadata.name != "(Tiltfile)") | .status.conditions[]? | select(.type == "Ready" and .status == "True")] | length' <<<"$state")
   [ "$ready" -eq "${#resources[@]}" ] && break
   [ "$waited" -lt 300 ] || fail "The environment is not ready after 5 minutes."
   sleep 1

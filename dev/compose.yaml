@@ -4,7 +4,7 @@ name: employee-dev
 
 services:
   mysql:
-    image: mysql:9.7
+    image: mysql:9.7.4
     environment:
       MYSQL_ROOT_PASSWORD: root
       MYSQL_DATABASE: employee

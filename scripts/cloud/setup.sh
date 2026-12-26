@@ -19,6 +19,9 @@ mise trust --quiet
 
 # The container has no init system that starts Docker.
 if ! docker info >/dev/null 2>&1; then
+  # The environment snapshot can contain the PID file of an earlier session.
+  # dockerd refuses to start if another process has that PID now.
+  pgrep -x dockerd >/dev/null || rm -f /var/run/docker.pid
   setsid nohup dockerd >/var/log/dockerd.log 2>&1 </dev/null &
   for _ in $(seq 30); do
     docker info >/dev/null 2>&1 && break
