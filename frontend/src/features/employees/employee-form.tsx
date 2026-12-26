@@ -11,6 +11,23 @@ export type EmployeeFormValues = {
   jobTitle: string;
 };
 
+/** An edit form does not ask for the ID, so its caller passes it. */
+export function readEmployeeForm(
+  data: FormData,
+  employeeId?: string,
+): EmployeeFormValues {
+  const text = (name: string) => String(data.get(name)).trim();
+  return {
+    employeeId: employeeId ?? text("employeeId"),
+    personalInfo: {
+      name: text("name"),
+      gender: Number(data.get("gender")),
+      age: Number(data.get("age")),
+    },
+    jobTitle: text("jobTitle"),
+  };
+}
+
 const NOT_BLANK = ".*\\S.*";
 
 /** With an employee it edits that record. Without one it also asks for the ID. */
@@ -30,20 +47,7 @@ export function EmployeeForm({
   function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
-    const data = new FormData(form);
-    const text = (name: string) => String(data.get(name)).trim();
-    onSubmit(
-      {
-        employeeId: employee ? employee.employeeId : text("employeeId"),
-        personalInfo: {
-          name: text("name"),
-          gender: Number(data.get("gender")),
-          age: Number(data.get("age")),
-        },
-        jobTitle: text("jobTitle"),
-      },
-      form,
-    );
+    onSubmit(readEmployeeForm(new FormData(form), employee?.employeeId), form);
   }
 
   return (

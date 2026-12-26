@@ -21,8 +21,22 @@ export default defineConfig({
     },
   },
   test: {
-    environment: "happy-dom",
-    // Testing Library unmounts between tests only when afterEach is global.
-    globals: true,
+    projects: [
+      {
+        extends: true,
+        // Without a DOM, a test that renders fails here.
+        test: { name: "unit", include: ["src/**/*.test.ts"] },
+      },
+      {
+        extends: true,
+        test: {
+          name: "page",
+          include: ["src/**/*.test.tsx"],
+          environment: "happy-dom",
+          // Testing Library unmounts between tests only when afterEach is global.
+          globals: true,
+        },
+      },
+    ],
   },
 });
