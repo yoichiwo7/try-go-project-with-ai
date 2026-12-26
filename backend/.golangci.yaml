@@ -1,0 +1,57 @@
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - contextcheck
+    - copyloopvar
+    - depguard
+    - errorlint
+    - exhaustive
+    - gocritic
+    - gosec
+    - misspell
+    - modernize
+    - nilerr
+    - noctx
+    - nolintlint
+    - revive
+    - sloglint
+    - sqlclosecheck
+    - unconvert
+    - unparam
+  settings:
+    depguard:
+      rules:
+        domain:
+          files: ["**/internal/employee/*.go", "!$test"]
+          list-mode: lax
+          deny:
+            - pkg: gorm.io
+              desc: The domain does not depend on storage. Use internal/mysql.
+            - pkg: connectrpc.com
+              desc: The domain does not depend on transport. Use internal/rpc.
+            - pkg: github.com/yoichiwo7/try-go-project-with-ai/backend/gen
+              desc: The domain does not depend on wire types. Use internal/rpc.
+    errcheck:
+      exclude-functions:
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - (*database/sql.DB).Close
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    presets: [comments, std-error-handling]
+    rules:
+      - path: _test\.go$
+        linters: [gosec, noctx, contextcheck]
+
+formatters:
+  enable: [gofumpt, goimports]
+  settings:
+    goimports:
+      local-prefixes: [github.com/yoichiwo7/try-go-project-with-ai]
+  exclusions:
+    paths: [gen]
