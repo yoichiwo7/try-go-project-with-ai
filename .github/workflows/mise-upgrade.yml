@@ -1,0 +1,27 @@
+# Dependabot does not support mise. This workflow opens the pull requests that
+# update mise.toml and mise.lock. It needs the repository setting "Allow GitHub
+# Actions to create and approve pull requests".
+name: Upgrade mise tools
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 20 * * 0"
+
+permissions: {}
+
+concurrency:
+  group: mise-upgrade
+  cancel-in-progress: false
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: jdx/mise-action/upgrade@c722c743dbd892aaee8cd40b27c07c71f159aa28 # v5.7.0
+        env:
+          MISE_EXPERIMENTAL: "1"
