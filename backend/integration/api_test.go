@@ -501,3 +501,40 @@ func TestEachAPIRequiresItsGroup(t *testing.T) {
 		}
 	}
 }
+
+func TestUnknownMethodsNeedAuthenticationToo(t *testing.T) {
+	s := newTestSystem(t)
+	valid := time.Now().Add(time.Hour)
+	for _, tt := range []struct {
+		name, token string
+		wantStatus  int
+		wantLog     string
+	}{
+		{"no token", "", http.StatusUnauthorized, "UNAUTHENTICATED"},
+		{"other group", s.token(audience, valid, "admin"), http.StatusForbidden, "PERMISSION_DENIED"},
+		{"hr", s.token(audience, valid, "hr"), http.StatusNotImplemented, "UNIMPLEMENTED"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+				s.hrURL+"/hr.v1.EmployeeService/Unknown", strings.NewReader("{}"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+tt.token)
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_ = res.Body.Close()
+
+			if res.StatusCode != tt.wantStatus {
+				t.Errorf("status = %d, want %d", res.StatusCode, tt.wantStatus)
+			}
+			want := `"rpc.method":"hr.v1.EmployeeService/Unknown","rpc.response.status_code":"` + tt.wantLog + `"`
+			if !strings.Contains(s.accessLog.String(), want) {
+				t.Errorf("access log does not contain %s", want)
+			}
+		})
+	}
+}

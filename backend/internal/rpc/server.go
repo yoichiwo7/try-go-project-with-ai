@@ -3,6 +3,7 @@
 package rpc
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -44,7 +45,10 @@ func NewAdminHandler(d Deps) (http.Handler, error) {
 }
 
 func newHandler(d Deps, group auth.Group, register func(*connect.Server)) (http.Handler, error) {
-	tracing, err := otelconnect.NewServerInterceptor()
+	// Clients choose the names of unknown methods. As metric attributes, they would
+	// use up the series limit and hide the real methods.
+	tracing, err := otelconnect.NewServerInterceptor(otelconnect.WithFilter(
+		func(_ context.Context, spec connect.Spec) bool { return spec.Schema != nil }))
 	if err != nil {
 		return nil, fmt.Errorf("create otel interceptor: %w", err)
 	}
@@ -56,6 +60,11 @@ func newHandler(d Deps, group auth.Group, register func(*connect.Server)) (http.
 		validate.NewServerInterceptor(),
 	)
 	register(server)
+	// Without a handler, calls of unknown methods skip the interceptors, and with
+	// them authentication and the access log.
+	server.SetUnknownHandler(func(_ context.Context, spec connect.Spec, _ connect.ServerStream) error {
+		return connect.Errorf(connect.CodeUnimplemented, "%s is not implemented", method(spec))
+	})
 
 	mux := http.NewServeMux()
 	connecthttp.Mount(mux, server, connecthttp.WithReadMaxBytes(maxRequestBytes))
