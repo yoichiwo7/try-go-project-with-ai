@@ -20,7 +20,9 @@ services:
       retries: 60
 
   dex:
-    image: dexidp/dex:v2.46.1-alpine
+    # In 2.46.0 and 2.46.1 the first token refresh blocks the token endpoint for good.
+    # Dependabot skips 2.46. The smoke test refreshes a token.
+    image: dexidp/dex:v2.45.1-alpine
     command: ["dex", "serve", "/etc/dex/config.yaml"]
     ports: ["127.0.0.1:5556:5556"]
     volumes: ["./dex/config.yaml:/etc/dex/config.yaml:ro"]

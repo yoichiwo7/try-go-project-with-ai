@@ -50,3 +50,7 @@ updates:
     groups:
       dev-images:
         update-types: [minor, patch]
+    ignore:
+      # See dev/compose.yaml.
+      - dependency-name: dexidp/dex
+        versions: ["2.46.x"]

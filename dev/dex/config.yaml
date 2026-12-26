@@ -25,8 +25,8 @@ staticClients:
   - id: employeectl
     name: Employee CLI
     public: true
-    # The path of the issuer comes first.
-    redirectURIs: ["/dex/device/callback"]
+    # The device flow of Dex. Version 2.46 puts the path of the issuer first.
+    redirectURIs: ["/device/callback", "/dex/device/callback"]
 
 enablePasswordDB: true
 staticPasswords:

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Checks the running local environment end to end: login, both APIs, group checks,
-# the masking job, and the routing of each log category. Needs `make dev-up`.
+# Checks the running local environment end to end: login, token refresh, both APIs,
+# group checks, the masking job, and the routing of each log category. Needs
+# `make dev-up`.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -13,11 +14,17 @@ fail() {
 }
 pass() { echo "ok: $*"; }
 
+# request_token FIELD ARGS... prints one field of the token response.
+request_token() {
+  local field=$1
+  shift
+  curl -sSf --max-time 10 -u web: http://localhost:5556/dex/token "$@" | jq -er ".$field"
+}
+
+# login USER FIELD
 login() {
-  curl -sSf -u web: http://localhost:5556/dex/token \
-    -d grant_type=password -d "username=$1@example.com" -d password=password \
-    --data-urlencode 'scope=openid email groups audience:server:client_id:employee-api' |
-    jq -er .access_token
+  request_token "$2" -d grant_type=password -d "username=$1@example.com" -d password=password \
+    --data-urlencode 'scope=openid email groups offline_access audience:server:client_id:employee-api'
 }
 
 # call TOKEN PATH JSON prints the response body. RPC errors have a JSON body too.
@@ -31,9 +38,12 @@ expect() {
   pass "$name"
 }
 
-hr=$(login hr)
-admin=$(login admin)
-nobody=$(login nobody)
+admin=$(login admin access_token)
+nobody=$(login nobody access_token)
+# The UI and the CLI refresh their token after an hour, so one user here does it too.
+refresh_token=$(login hr refresh_token)
+hr=$(request_token access_token -d grant_type=refresh_token --data-urlencode "refresh_token=$refresh_token") ||
+  fail "Dex does not refresh a token"
 hr_api=hr/hr.v1.EmployeeService
 admin_api=admin/admin.v1.EmployeeAdminService
 info='{"name":"Smoke Test","gender":"GENDER_OTHER","age":30}'
@@ -58,9 +68,13 @@ expect "mask" '.employee.status == "EMPLOYEE_STATUS_MASKED" and (.employee | has
 expect "delete" '. == {}' \
   "$(call "$admin" $admin_api/DeleteEmployee "{\"employeeId\":\"$id\",\"reason\":\"smoke test\"}")"
 
+loki=http://localhost:3000/api/datasources/proxy/uid/loki
+# "make dev-up" does not wait for Loki, because the APIs work without it.
+curl -sf --retry 60 --retry-delay 1 --retry-all-errors -o /dev/null "$loki/ready" || fail "Loki is not ready"
+
 # loki_count SCOPE prints how many recent records of a log category Loki holds.
 loki_count() {
-  curl -sSf -G http://localhost:3000/api/datasources/proxy/uid/loki/loki/api/v1/query \
+  curl -sSf -G "$loki/loki/api/v1/query" \
     --data-urlencode "query=sum(count_over_time({service_name=~\".+\"} | scope_name=\"$1\" [15m]))" |
     jq -r '.data.result[0].value[1] // 0'
 }
