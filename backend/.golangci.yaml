@@ -26,14 +26,11 @@ linters:
       rules:
         domain:
           files: ["**/internal/employee/*.go", "!$test"]
-          list-mode: lax
-          deny:
-            - pkg: gorm.io
-              desc: The domain does not depend on storage. Use internal/mysql.
-            - pkg: connectrpc.com
-              desc: The domain does not depend on transport. Use internal/rpc.
-            - pkg: github.com/yoichiwo7/try-go-project-with-ai/backend/gen
-              desc: The domain does not depend on wire types. Use internal/rpc.
+          # Storage belongs in internal/mysql, and transport in internal/rpc.
+          list-mode: strict
+          allow:
+            - $gostd
+            - github.com/yoichiwo7/try-go-project-with-ai/backend/internal/audit
     errcheck:
       exclude-functions:
         - fmt.Fprintf
