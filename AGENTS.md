@@ -9,8 +9,9 @@ repository language is English.
    add layers, options, or compatibility code for later.
 2. **Prefer standards.** Use OIDC, OAuth 2.0, OpenTelemetry, and Protovalidate, and
    use their official libraries, before you write your own mechanism.
-3. **Pin everything.** Tools go in `mise.toml` and `mise.lock`, actions are pinned to
-   a commit, and dependencies have a lockfile.
+3. **Pin everything.** Tools go in `mise.toml` and `mise.lock`, actions have a full
+   version tag and an entry in `.github/workflows/actions.lock`, and dependencies have a
+   lockfile.
 4. **Protect personal data.** Name, gender, and age never go into logs, traces, or
    error messages. See [the employee domain](docs/domain/employee.md).
 5. **Prove it.** Run the check that shows the change works, and report its real result.
@@ -23,6 +24,8 @@ Use the `make` targets. They run the pinned tools. `make help` lists them.
 - After a change in `proto/`, run `make generate` and commit the result. Never edit
   `backend/gen/` or `frontend/src/gen/`.
 - After a change in `mise.toml`, run `make tools-lock`.
+- After a change of a `uses:` line in `.github/`, run `make actions-lock`. Refer to an
+  action of this repository as `$/path`, not `./path`, so that its own actions are locked.
 - After a change in login, authorization, logging, or `dev/`, run `make dev-up` and
   `make smoke-test`.
 

@@ -34,6 +34,7 @@ must be reachable. This setup has not been tested with limited access.
 | Limit | Handling |
 | --- | --- |
 | `api.github.com` and GitHub release pages return 403 for repositories outside the session. Downloads of release files work. | `mise.lock` has every download URL, so mise does not call the API. |
+| `make actions-lock` fails, because it reads other repositories through the API. | Push the change. The failed check "Verify actions.lock" prints a patch that updates the lockfile. |
 | Tilt extensions (`ext://`) come from GitHub at startup. | `dev/Tiltfile` does not use them. |
 | All HTTPS traffic goes through a proxy with its own certificate authority. Host processes trust it. Containers do not. | Applications run on the host. Containers use only published images. |
 | No init system runs, so Docker is installed but not started. | `scripts/cloud/setup.sh` starts `dockerd`. |

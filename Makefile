@@ -9,7 +9,7 @@ LOCK_PLATFORMS := linux-x64,linux-arm64,macos-arm64
 .PHONY: help setup generate check \
 	lint lint-proto lint-backend lint-frontend lint-repo fix \
 	test test-backend test-frontend build build-backend build-frontend \
-	dev-up dev-down dev-reset dev-logs audit-log mask smoke-test tools-lock
+	dev-up dev-down dev-reset dev-logs audit-log mask smoke-test tools-lock actions-lock
 
 help: ## Show this help
 	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "%-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -39,6 +39,7 @@ lint-frontend:
 
 lint-repo: ## Lint GitHub Actions, dependabot.yml, and shell scripts
 	$(X) arbitre
+	$(X) gh-actions-lock --verify-local
 	$(X) shellcheck $$(git ls-files '*.sh')
 
 fix: ## Format the code and apply automatic lint fixes
@@ -87,3 +88,6 @@ smoke-test: ## Check the running local environment end to end
 
 tools-lock: ## Update mise.lock after an edit of mise.toml
 	mise lock --platform $(LOCK_PLATFORMS)
+
+actions-lock: ## Update actions.lock after an edit of a "uses:" line
+	$(X) gh-actions-lock

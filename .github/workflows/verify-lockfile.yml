@@ -1,0 +1,53 @@
+# GitHub does not start a workflow whose entries in actions.lock are stale, and the
+# pull request does not show that failure. This workflow uses no actions, so it
+# always starts and can report the problem.
+name: Verify actions.lock
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-lockfile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actions-lock:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MISE_EXEC_AUTO_INSTALL: "false"
+    steps:
+      - name: Check out the repository
+        run: |
+          gh auth setup-git
+          git init --quiet
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch --quiet --depth 1 origin "$GITHUB_SHA"
+          git checkout --quiet FETCH_HEAD
+      - name: Install gh-actions-lock with mise
+        run: |
+          version=$(sed -n 's/^min_version = "\(.*\)"/\1/p' mise.toml)
+          bin="$RUNNER_TEMP/bin"
+          mkdir "$bin"
+          gh release download "v$version" --repo jdx/mise --pattern "mise-v$version-linux-x64" --output "$bin/mise"
+          gh attestation verify "$bin/mise" --repo jdx/mise
+          chmod +x "$bin/mise"
+          echo "$bin" >>"$GITHUB_PATH"
+          "$bin/mise" trust
+          "$bin/mise" install gh-actions-lock
+      - run: mise exec -- gh-actions-lock --verify
+
+      # A Claude cloud session cannot run `make actions-lock`, because it cannot
+      # read other repositories through the API. It can apply this patch instead.
+      - if: failure()
+        name: Show the patch that updates actions.lock
+        run: |
+          mise exec -- gh-actions-lock --no-interactive
+          git add --all
+          git diff --cached
