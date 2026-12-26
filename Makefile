@@ -1,0 +1,88 @@
+# Every recipe runs the tools pinned in mise.toml, whether or not mise is active
+# in the calling shell.
+X := mise exec --
+COMPOSE := docker compose -f dev/compose.yaml
+TEST_DATABASE_DSN ?= root:root@tcp(127.0.0.1:3306)/
+LOCK_PLATFORMS := linux-x64,linux-arm64,macos-arm64
+
+.DEFAULT_GOAL := help
+.PHONY: help setup generate check \
+	lint lint-proto lint-backend lint-frontend lint-repo fix \
+	test test-backend test-frontend build build-backend build-frontend \
+	dev-up dev-down dev-reset dev-logs audit-log mask smoke-test tools-lock
+
+help: ## Show this help
+	@awk -F ':.*## ' '/^[a-z-]+:.*## / {printf "%-16s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+
+setup: ## Install the pinned tools and all dependencies
+	mise install
+	cd backend && $(X) go mod download
+	cd frontend && $(X) bun install --frozen-lockfile
+
+generate: ## Generate Go and TypeScript code from proto/
+	$(X) buf generate
+
+check: lint test build ## Run everything that CI runs
+
+lint: lint-proto lint-backend lint-frontend lint-repo ## Run every linter
+
+lint-proto:
+	$(X) buf lint
+	$(X) buf format --diff --exit-code
+
+lint-backend:
+	cd backend && $(X) golangci-lint run
+
+lint-frontend:
+	cd frontend && $(X) bun run lint
+	cd frontend && $(X) bun run typecheck
+
+lint-repo: ## Lint GitHub Actions, dependabot.yml, and shell scripts
+	$(X) arbitre
+	$(X) shellcheck $$(git ls-files '*.sh')
+
+fix: ## Format the code and apply automatic lint fixes
+	$(X) buf format --write
+	cd backend && $(X) golangci-lint run --fix
+	cd frontend && $(X) bun run fix
+
+test: test-backend test-frontend ## Run every test
+
+test-backend: ## Run the backend tests against MySQL in Docker
+	$(COMPOSE) up --detach --wait mysql
+	cd backend && TEST_DATABASE_DSN='$(TEST_DATABASE_DSN)' $(X) go test -race ./...
+
+test-frontend:
+	cd frontend && $(X) bun run test
+
+build: build-backend build-frontend ## Build every program
+
+build-backend:
+	cd backend && $(X) go build -o bin/ ./cmd/...
+
+build-frontend:
+	cd frontend && $(X) bun run build
+
+dev-up: ## Start the local environment in the background and wait until it is ready
+	$(X) dev/up.sh
+
+dev-down: ## Stop the local environment and keep its data
+	$(X) dev/down.sh
+
+dev-reset: dev-down ## Stop the local environment and delete its data
+	$(COMPOSE) down --volumes
+
+dev-logs: ## Follow the logs of the local environment
+	cd dev && $(X) tilt logs --follow
+
+audit-log: ## Print the audit log that the collector stored
+	@$(COMPOSE) cp otel-collector:/var/log/audit/audit.jsonl - | tar -xO
+
+mask: ## Run the masking batch job locally. Override with MASK_RETENTION=0s.
+	cd backend && env $$(grep -v '^#' ../dev/dev.env) $(X) go run ./cmd/mask-offboarded
+
+smoke-test: ## Check the running local environment end to end
+	$(X) scripts/smoke-test.sh
+
+tools-lock: ## Update mise.lock after an edit of mise.toml
+	mise lock --platform $(LOCK_PLATFORMS)
