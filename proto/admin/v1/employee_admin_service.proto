@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package admin.v1;
+
+import "buf/validate/validate.proto";
+import "employee/v1/employee.proto";
+
+// EmployeeAdminService is the operator-facing API. It requires the "admin" group.
+service EmployeeAdminService {
+  rpc ListEmployees(ListEmployeesRequest) returns (ListEmployeesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  // DeleteEmployee physically removes a record, whatever its status. It exists
+  // for cases outside the normal lifecycle, such as a mistaken registration.
+  rpc DeleteEmployee(DeleteEmployeeRequest) returns (DeleteEmployeeResponse);
+}
+
+message ListEmployeesRequest {
+  // Defaults to 50.
+  int32 page_size = 1 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  // The next_page_token of the previous response. Empty for the first page.
+  string page_token = 2 [(buf.validate.field).string.pattern = "^[A-Z0-9-]{0,20}$"];
+}
+
+message ListEmployeesResponse {
+  repeated employee.v1.Employee employees = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}
+
+message DeleteEmployeeRequest {
+  string employee_id = 1 [(buf.validate.field).string.pattern = "^[A-Z0-9-]{1,20}$"];
+  // Why the record is removed. Written to the audit log, so keep personal data out.
+  string reason = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 200
+    pattern: "\\S"
+  }];
+}
+
+message DeleteEmployeeResponse {}

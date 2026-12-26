@@ -1,0 +1,26 @@
+version: v2
+# Local plugins only. Remote plugins are rate limited for anonymous callers.
+# Plugin versions are pinned by backend/go.mod (tool directives) and
+# frontend/bun.lock, so Dependabot updates them with the matching runtimes.
+clean: true
+managed:
+  enabled: true
+  override:
+    - file_option: go_package_prefix
+      value: github.com/yoichiwo7/try-go-project-with-ai/backend/gen
+  disable:
+    - file_option: go_package
+      module: buf.build/bufbuild/protovalidate
+plugins:
+  - local: [go, -C, backend, tool, protoc-gen-go]
+    out: backend/gen
+    opt: paths=source_relative
+  - local: [go, -C, backend, tool, protoc-gen-connect-go]
+    out: backend/gen
+    opt: paths=source_relative
+  - local: frontend/node_modules/.bin/protoc-gen-es
+    out: frontend/src/gen
+    opt: target=ts
+    include_imports: true
+inputs:
+  - directory: proto
