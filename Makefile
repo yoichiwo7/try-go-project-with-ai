@@ -38,10 +38,14 @@ lint-frontend:
 	cd frontend && $(X) bun run lint
 	cd frontend && $(X) bun run typecheck
 
-lint-repo: ## Lint GitHub Actions, dependabot.yml, and shell scripts
+lint-repo: ## Lint GitHub Actions, dependabot.yml, shell scripts, and skill links
 	$(X) arbitre
 	$(X) gh-actions-lock --verify-local
 	$(X) shellcheck $$(git ls-files '*.sh')
+	@for skill in .agents/skills/*; do \
+		test "$$(readlink ".claude/skills/$${skill##*/}")" = "../../$$skill" || \
+			{ echo "Run: ln -s ../../$$skill .claude/skills/"; exit 1; }; \
+	done
 
 fix: ## Format the code and apply automatic lint fixes
 	$(X) buf format --write

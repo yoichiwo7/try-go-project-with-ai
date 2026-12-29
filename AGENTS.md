@@ -40,11 +40,13 @@ Use the `make` targets. They run the pinned tools. `make help` lists them.
   that is on `main`. Add a new one.
 - `backend/integration` has every backend test that needs a database, a server, or files.
 - `frontend/src/features` has one folder per page.
+- `.agents/skills` has the agent skills. `.claude/skills` has only a symbolic link to
+  each one, because Claude Code does not read `.agents/skills`.
 
 ## Tests
 
 Before you add or change a test, read
-[the test guide](.claude/skills/write-tests/SKILL.md).
+[the test guide](.agents/skills/write-tests/SKILL.md).
 
 - **Unit tests** check pure logic: values in, values out. They are next to the code:
   `*_test.go` in the backend, `*.test.ts` in the frontend.
@@ -61,7 +63,7 @@ Before you add or change a test, read
 - Write titles as [Conventional Commits](https://www.conventionalcommits.org), for
   example `feat(backend): add employee search`.
 - Before you write an issue or a pull request, read
-  [the writing guide](.claude/skills/write-issue-or-pr/SKILL.md).
+  [the writing guide](.agents/skills/write-issue-or-pr/SKILL.md).
 - Record a decision that is costly to reverse as an [ADR](docs/adr/README.md).
 
 ## Claude cloud sessions
