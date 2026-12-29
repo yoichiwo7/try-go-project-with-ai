@@ -1,0 +1,5 @@
+* text=auto eol=lf
+backend/gen/** linguist-generated
+frontend/src/gen/** linguist-generated
+frontend/bun.lock linguist-generated
+mise.lock linguist-generated

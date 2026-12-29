@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package hr.v1;
+
+import "buf/validate/validate.proto";
+import "employee/v1/employee.proto";
+
+// EmployeeService is the HR-facing API. It requires the "hr" group.
+service EmployeeService {
+  rpc HireEmployee(HireEmployeeRequest) returns (HireEmployeeResponse);
+  // UpdateEmployee replaces the personal info and job title of an active employee.
+  rpc UpdateEmployee(UpdateEmployeeRequest) returns (UpdateEmployeeResponse);
+  // OffboardEmployee records that an active employee left the company.
+  rpc OffboardEmployee(OffboardEmployeeRequest) returns (OffboardEmployeeResponse);
+  rpc GetEmployee(GetEmployeeRequest) returns (GetEmployeeResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+  rpc ListEmployees(ListEmployeesRequest) returns (ListEmployeesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}
+
+message HireEmployeeRequest {
+  string employee_id = 1 [(buf.validate.field).string.pattern = "^[A-Z0-9-]{1,20}$"];
+  employee.v1.PersonalInfo personal_info = 2 [(buf.validate.field).required = true];
+  string job_title = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+    pattern: "\\S"
+  }];
+}
+
+message HireEmployeeResponse {
+  employee.v1.Employee employee = 1;
+}
+
+message UpdateEmployeeRequest {
+  string employee_id = 1 [(buf.validate.field).string.pattern = "^[A-Z0-9-]{1,20}$"];
+  employee.v1.PersonalInfo personal_info = 2 [(buf.validate.field).required = true];
+  string job_title = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+    pattern: "\\S"
+  }];
+}
+
+message UpdateEmployeeResponse {
+  employee.v1.Employee employee = 1;
+}
+
+message OffboardEmployeeRequest {
+  string employee_id = 1 [(buf.validate.field).string.pattern = "^[A-Z0-9-]{1,20}$"];
+}
+
+message OffboardEmployeeResponse {
+  employee.v1.Employee employee = 1;
+}
+
+message GetEmployeeRequest {
+  string employee_id = 1 [(buf.validate.field).string.pattern = "^[A-Z0-9-]{1,20}$"];
+}
+
+message GetEmployeeResponse {
+  employee.v1.Employee employee = 1;
+}
+
+message ListEmployeesRequest {
+  // Defaults to 50.
+  int32 page_size = 1 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 100
+  }];
+  // The next_page_token of the previous response. Empty for the first page.
+  string page_token = 2 [(buf.validate.field).string.pattern = "^[A-Z0-9-]{0,20}$"];
+}
+
+message ListEmployeesResponse {
+  repeated employee.v1.Employee employees = 1;
+  // Empty on the last page.
+  string next_page_token = 2;
+}

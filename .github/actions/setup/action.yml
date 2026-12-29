@@ -1,0 +1,62 @@
+name: Set up tools
+description: Install tools from mise.lock and restore the dependency caches of one job.
+
+inputs:
+  tools:
+    description: Space-separated tools from mise.toml that the job needs.
+    required: true
+  go-cache:
+    description: Name of the Go build cache. Leave empty in a job without Go.
+    default: ""
+  bun-cache:
+    description: Set to true to restore the Bun download cache.
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - id: mise
+      shell: bash
+      run: |
+        version=$(sed -n 's/^min_version = "\(.*\)"/\1/p' mise.toml)
+        echo "version=$version" >>"$GITHUB_OUTPUT"
+        echo "MISE_EXEC_AUTO_INSTALL=false" >>"$GITHUB_ENV"
+
+    # Caches downloads, not installs, as the mise documentation recommends for a
+    # repository with a lockfile: mise checks each download against mise.lock.
+    # https://mise.jdx.dev/continuous-integration.html#trusted-cache
+    - uses: actions/cache@v6.1.0
+      with:
+        path: ~/.cache/mise/downloads-cas
+        key: mise-${{ runner.os }}-${{ runner.arch }}-${{ inputs.tools }}-${{ hashFiles('mise.lock') }}
+
+    - uses: jdx/mise-action@v5.7.0
+      with:
+        version: ${{ steps.mise.outputs.version }}
+        install_args: ${{ inputs.tools }}
+        cache: false
+
+    - if: inputs.go-cache != ''
+      uses: actions/cache@v6.1.0
+      with:
+        path: ~/go/pkg/mod
+        key: go-mod-${{ runner.os }}-${{ inputs.go-cache }}-${{ hashFiles('backend/go.sum') }}
+        restore-keys: go-mod-${{ runner.os }}-${{ inputs.go-cache }}-
+
+    # The build cache changes with every commit. Only main saves it (see ci.yml),
+    # so pull requests do not push the caches of main out of the 10 GB limit.
+    - if: inputs.go-cache != ''
+      uses: actions/cache/restore@v6.1.0
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/.cache/golangci-lint
+        key: go-build-${{ runner.os }}-${{ inputs.go-cache }}-${{ github.sha }}
+        restore-keys: go-build-${{ runner.os }}-${{ inputs.go-cache }}-
+
+    - if: inputs.bun-cache == 'true'
+      uses: actions/cache@v6.1.0
+      with:
+        path: ~/.bun/install/cache
+        key: bun-${{ runner.os }}-${{ hashFiles('frontend/bun.lock') }}
+        restore-keys: bun-${{ runner.os }}-

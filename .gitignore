@@ -1,0 +1,17 @@
+# Dependencies and build output
+frontend/node_modules/
+frontend/dist/
+backend/bin/
+
+# Local environment state
+dev/.bin/
+dev/.tilt/
+
+# Machine-specific settings
+mise.local.toml
+mise.local.lock
+.claude/settings.local.json
+.env
+.env.*
+
+.DS_Store
